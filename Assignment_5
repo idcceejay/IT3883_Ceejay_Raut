@@ -1,0 +1,93 @@
+# program name: Assignment5.py
+# course: it3883/section 01
+# student name: Ceejay Raut
+# assignment number: lab5
+# due date: 11/20/2026
+# purpose: this program creates a sqlite database with a table that holds temperature readings for each day of the week.
+
+
+import os
+import sqlite3
+
+# build paths from the script's folder so the input file is found from anywhere
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+INPUT_FILE = os.path.join(SCRIPT_DIR, "Assignment5input.txt")
+DATABASE_FILE = os.path.join(SCRIPT_DIR, "Assignment5.db")
+
+
+def create_table(cursor):
+    """create the temperature table, starting fresh each run."""
+    # drop the old table so rerunning doesn't duplicate readings
+    cursor.execute("DROP TABLE IF EXISTS Temperatures")
+    cursor.execute("""
+        CREATE TABLE Temperatures (
+            ID INTEGER PRIMARY KEY AUTOINCREMENT,
+            Day_Of_Week TEXT NOT NULL,
+            Temperature_Value REAL NOT NULL
+        )
+    """)
+
+
+def load_readings(cursor, file_name):
+    """read the input file and insert each day and temperature into the table."""
+    rows_inserted = 0
+
+    with open(file_name, "r") as input_file:
+        for line in input_file:
+            line = line.strip()
+            if not line:
+                continue
+
+            # each line holds a day and a temperature, split by a space or comma
+            parts = line.replace(",", " ").split()
+            if len(parts) < 2:
+                continue
+
+            day = parts[0].capitalize()
+            try:
+                temperature = float(parts[1])
+            except ValueError:
+                # skip a header line or any line without a number
+                continue
+
+            cursor.execute(
+                "INSERT INTO Temperatures (Day_Of_Week, Temperature_Value) VALUES (?, ?)",
+                (day, temperature),
+            )
+            rows_inserted += 1
+
+    return rows_inserted
+
+
+def average_for_day(cursor, day):
+    """return the average temperature for one day."""
+    cursor.execute(
+        "SELECT AVG(Temperature_Value) FROM Temperatures WHERE Day_Of_Week = ?",
+        (day,),
+    )
+    return cursor.fetchone()[0]
+
+
+def main():
+    connection = sqlite3.connect(DATABASE_FILE)
+    cursor = connection.cursor()
+
+    create_table(cursor)
+
+    count = load_readings(cursor, INPUT_FILE)
+    connection.commit()
+    print(f"Inserted {count} temperature readings into the database.\n")
+
+    # compute and print the average temperature for sunday and thursday
+    for day in ("Sunday", "Thursday"):
+        average = average_for_day(cursor, day)
+        if average is None:
+            print(f"No readings were found for {day}.")
+        else:
+            print(f"Average temperature for {day}: {average:.2f}")
+
+    connection.close()
+
+
+if __name__ == "__main__":
+    main()
